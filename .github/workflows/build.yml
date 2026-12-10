@@ -23,8 +23,6 @@ on:
 
 jobs:
   build:
-    permissions:
-      contents: read
     strategy:
       matrix:
         include:
@@ -75,10 +73,6 @@ jobs:
     runs-on: ubuntu-24.04
     needs: build
     if: inputs.push
-    permissions:
-      id-token: write
-      attestations: write
-      packages: write
     outputs:
       digest: ${{ steps.push.outputs.digest }}
     steps:
