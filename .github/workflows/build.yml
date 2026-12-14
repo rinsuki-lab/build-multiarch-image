@@ -20,6 +20,9 @@ on:
     outputs:
       digest:
         value: ${{ jobs.merge.outputs.digest }}
+      pinned_tags:
+        description: pushed tags w/ sha256, one per line (e.g. main@sha256:…)
+        value: ${{ jobs.merge.outputs.pinned_tags }}
 
 jobs:
   build:
@@ -75,6 +78,7 @@ jobs:
     if: inputs.push
     outputs:
       digest: ${{ steps.push.outputs.digest }}
+      pinned_tags: ${{ steps.push.outputs.pinned_tags }}
     steps:
     - name: Download digests
       uses: actions/download-artifact@v8
@@ -133,3 +137,7 @@ jobs:
         digest = sha256_match.group(1)
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
           f.write("digest=" + digest + "\n")
+          f.write("pinned_tags<<EOF\n")
+          for tag in docker_metadata_output["tags"]:
+            f.write(f"{tag.rsplit(':', 1)[-1]}@{digest}\n")
+          f.write("EOF\n")
