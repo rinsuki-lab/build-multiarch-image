@@ -97,21 +97,38 @@ jobs:
     - name: Create manifest list and push
       working-directory: ${{ runner.temp }}/digests
       id: push
+      shell: python
+      env:
+        INPUT_IMAGE: ${{ inputs.image }}
       run: |
-        set -x
-        args=()
+        import os
+        import re
+        import sys
+        import json
+        import glob
+        import subprocess
 
-        while IFS= read -r tag; do
-          args+=("-t" "$tag")
-        done < <(echo "$DOCKER_METADATA_OUTPUT_JSON" | jq -r '.tags[]')
+        RE_SHA256 = re.compile("pushing (sha256:[0-9a-f]{64}) to")
 
-        while IFS= read -r annotation; do
-          args+=("--annotation" "$annotation")
-        done < <(echo "$DOCKER_METADATA_OUTPUT_JSON" | jq -r '.annotations[]')
+        args: list[str] = ["docker", "buildx", "imagetools", "create"]
+        docker_metadata_output = json.loads(os.environ["DOCKER_METADATA_OUTPUT_JSON"])
+        for tag in docker_metadata_output["tags"]:
+          args += ["-t", tag]
+        for annotation in docker_metadata_output["annotations"]:
+          args += ["--annotation", annotation]
+        for digest in glob.glob("*"):
+          args += [os.environ["INPUT_IMAGE"] + "@sha256:" + digest]
 
-        for digest in *; do
-          args+=("${{ inputs.image }}@sha256:$digest")
-        done
-
-        docker buildx imagetools create "${args[@]}" 2>&1 | tee ${{ runner.temp }}/imagetools.create.log
-        echo "digest=$(sed -nE 's/.*pushing (sha256:[0-9a-f]{64}) to .*/\1/p' ${{ runner.temp }}/imagetools.create.log)" >> $GITHUB_OUTPUT
+        print(args)
+        with subprocess.Popen(args, stderr=subprocess.PIPE) as p:
+          out = bytearray()
+          while chunk := p.stderr.read1(65536):
+            sys.stdout.buffer.write(chunk)
+            sys.stdout.buffer.flush()
+            out.extend(chunk)
+          if (returncode := p.wait()) != 0:
+            exit(returncode)
+        out = out.decode("utf-8")
+        sha256_match = RE_SHA256.search(out)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+          f.write("digest=" + sha256_match.group(1) + "\n")
