@@ -130,5 +130,6 @@ jobs:
             exit(returncode)
         out = out.decode("utf-8")
         sha256_match = RE_SHA256.search(out)
+        digest = sha256_match.group(1)
         with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-          f.write("digest=" + sha256_match.group(1) + "\n")
+          f.write("digest=" + digest + "\n")
